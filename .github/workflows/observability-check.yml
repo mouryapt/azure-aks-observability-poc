@@ -1,0 +1,84 @@
+name: Observability Stack Health Check
+
+on:
+  schedule:
+    - cron: "0 * * * *"  # Every hour
+  workflow_dispatch:
+
+jobs:
+  check-prometheus:
+    name: Verify Prometheus Targets
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Get AKS credentials
+        run: |
+          az aks get-credentials \
+            --resource-group rg-aks-observability-poc \
+            --name aks-observability-poc \
+            --overwrite-existing
+
+      - name: Port-forward Prometheus
+        run: |
+          kubectl port-forward svc/prometheus-service 9090:9090 \
+            -n monitoring &
+          sleep 10
+
+      - name: Check Prometheus targets are up
+        run: |
+          TARGETS=$(curl -s http://localhost:9090/api/v1/targets)
+          ACTIVE=$(echo $TARGETS | python3 -c "import sys,json; d=json.load(sys.stdin); print(len(d['data']['activeTargets']))")
+          echo "Active Prometheus targets: $ACTIVE"
+          if [ "$ACTIVE" -lt "1" ]; then
+            echo "ERROR: No active Prometheus targets found"
+            exit 1
+          fi
+
+      - name: Check Alertmanager is up
+        run: |
+          kubectl port-forward svc/alertmanager-service 9093:9093 \
+            -n monitoring &
+          sleep 5
+          curl -f http://localhost:9093/-/healthy || exit 1
+          echo "Alertmanager health check passed"
+
+  check-grafana:
+    name: Verify Grafana Dashboards
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Get AKS credentials
+        run: |
+          az aks get-credentials \
+            --resource-group rg-aks-observability-poc \
+            --name aks-observability-poc \
+            --overwrite-existing
+
+      - name: Check Grafana health
+        run: |
+          kubectl port-forward svc/grafana-service 3000:3000 \
+            -n monitoring &
+          sleep 10
+          curl -f http://localhost:3000/api/health || exit 1
+          echo "Grafana health check passed"
+
+      - name: Verify dashboard count
+        run: |
+          DASHBOARDS=$(curl -s -u admin:${{ secrets.GRAFANA_PASSWORD }} \
+            http://localhost:3000/api/search?type=dash-db | \
+            python3 -c "import sys,json; print(len(json.load(sys.stdin)))")
+          echo "Grafana dashboards loaded: $DASHBOARDS"

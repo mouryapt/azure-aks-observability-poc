@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability-poc
+  labels:
+    app: aks-observability-poc
+    environment: production
+    managed-by: terraform

@@ -1,0 +1,65 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alertmanager-config
+  namespace: monitoring
+data:
+  alertmanager.yml: |
+    global:
+      resolve_timeout: 5m
+      slack_api_url: "${SLACK_WEBHOOK_URL}"
+
+    templates:
+      - '/etc/alertmanager/templates/*.tmpl'
+
+    route:
+      group_by: ['alertname', 'cluster', 'namespace']
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 12h
+      receiver: 'platform-team-slack'
+
+      routes:
+        # Critical alerts go to PagerDuty
+        - match:
+            severity: critical
+          receiver: 'pagerduty-critical'
+          continue: true
+
+        # Warning alerts go to Slack
+        - match:
+            severity: warning
+          receiver: 'platform-team-slack'
+
+        # Platform team catches all
+        - match_re:
+            team: platform
+          receiver: 'platform-team-slack'
+
+    receivers:
+      - name: 'platform-team-slack'
+        slack_configs:
+          - channel: '#platform-alerts'
+            username: 'AlertManager AKS'
+            icon_emoji: ':kubernetes:'
+            title: '[{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] {{ .CommonLabels.alertname }}'
+            text: |
+              {{ range .Alerts }}
+              *Alert:* {{ .Labels.alertname }} — {{ .Labels.severity }}
+              *Namespace:* {{ .Labels.namespace }}
+              *Description:* {{ .Annotations.description }}
+              *Started:* {{ .StartsAt | humanizeTimestamp }}
+              {{ end }}
+
+      - name: 'pagerduty-critical'
+        pagerduty_configs:
+          - service_key: "${PAGERDUTY_SERVICE_KEY}"
+            description: '{{ template "pagerduty.default.description" . }}'
+            severity: '{{ .CommonLabels.severity }}'
+
+    inhibit_rules:
+      - source_match:
+          severity: 'critical'
+        target_match:
+          severity: 'warning'
+        equal: ['alertname', 'cluster', 'namespace']

@@ -1,0 +1,139 @@
+{
+  "title": "AKS Observability POC — Platform Overview",
+  "uid": "aks-observability-poc-overview",
+  "schemaVersion": 38,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "tags": ["aks", "kubernetes", "azure", "platform"],
+  "panels": [
+    {
+      "id": 1,
+      "title": "Pod Availability",
+      "type": "stat",
+      "gridPos": {"h": 4, "w": 6, "x": 0, "y": 0},
+      "targets": [
+        {
+          "expr": "sum(kube_pod_status_ready{namespace='observability-poc', condition='true'})",
+          "legendFormat": "Ready Pods"
+        }
+      ],
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "thresholds": {
+          "steps": [
+            {"color": "red", "value": 0},
+            {"color": "yellow", "value": 1},
+            {"color": "green", "value": 2}
+          ]
+        }
+      }
+    },
+    {
+      "id": 2,
+      "title": "Deployment Replica Status",
+      "type": "stat",
+      "gridPos": {"h": 4, "w": 6, "x": 6, "y": 0},
+      "targets": [
+        {
+          "expr": "kube_deployment_status_replicas_available{namespace='observability-poc'}",
+          "legendFormat": "Available"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "CPU Usage — Application Pods",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 4},
+      "targets": [
+        {
+          "expr": "rate(container_cpu_usage_seconds_total{namespace='observability-poc', container='app'}[5m])",
+          "legendFormat": "{{ pod }}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Memory Usage — Application Pods",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 4},
+      "targets": [
+        {
+          "expr": "container_memory_working_set_bytes{namespace='observability-poc', container='app'}",
+          "legendFormat": "{{ pod }}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Redis Cache Hit Rate",
+      "type": "gauge",
+      "gridPos": {"h": 4, "w": 6, "x": 0, "y": 12},
+      "targets": [
+        {
+          "expr": "redis_keyspace_hits_total / (redis_keyspace_hits_total + redis_keyspace_misses_total)",
+          "legendFormat": "Hit Rate"
+        }
+      ],
+      "options": {
+        "minValue": 0,
+        "maxValue": 1,
+        "thresholds": {
+          "steps": [
+            {"color": "red", "value": 0},
+            {"color": "yellow", "value": 0.5},
+            {"color": "green", "value": 0.8}
+          ]
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "PostgreSQL Active Connections",
+      "type": "timeseries",
+      "gridPos": {"h": 4, "w": 6, "x": 6, "y": 12},
+      "targets": [
+        {
+          "expr": "pg_stat_activity_count",
+          "legendFormat": "Active Connections"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Active Alerts",
+      "type": "alertlist",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+      "options": {
+        "alertName": "",
+        "dashboardAlerts": false,
+        "maxItems": 20,
+        "stateFilter": {
+          "firing": true,
+          "pending": true
+        }
+      }
+    },
+    {
+      "id": 8,
+      "title": "HPA Replica Count",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
+      "targets": [
+        {
+          "expr": "kube_horizontalpodautoscaler_status_current_replicas{namespace='observability-poc'}",
+          "legendFormat": "Current Replicas"
+        },
+        {
+          "expr": "kube_horizontalpodautoscaler_spec_max_replicas{namespace='observability-poc'}",
+          "legendFormat": "Max Replicas"
+        }
+      ]
+    }
+  ]
+}
